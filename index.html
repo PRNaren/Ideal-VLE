@@ -1,0 +1,517 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI-Powered VLE Diagram Generator (P-x-y / T-x-y)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chartjs-plugin-annotation@3.0.1/dist/chartjs-plugin-annotation.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .loader {
+            border: 4px solid #f3f3f3;
+            border-radius: 50%;
+            border-top: 4px solid #3498db;
+            width: 24px;
+            height: 24px;
+            animation: spin 2s linear infinite;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        .hidden {
+            display: none;
+        }
+        /* Toggle Switch Styles */
+        .toggle-checkbox:checked {
+            right: 0;
+            border-color: #4f46e5;
+        }
+        .toggle-checkbox:checked + .toggle-label {
+            background-color: #4f46e5;
+        }
+        #vle-chart {
+            cursor: crosshair;
+        }
+    </style>
+</head>
+<body class="bg-gray-100 dark:bg-gray-900 text-gray-900 dark:text-gray-100">
+    <div class="container mx-auto p-4 md:p-8">
+        <div class="max-w-4xl mx-auto bg-white dark:bg-gray-800 rounded-2xl shadow-lg p-6 md:p-8">
+            <div class="text-center mb-6">
+                <h1 class="text-2xl md:text-3xl font-bold text-indigo-600 dark:text-indigo-400">AI-Powered VLE Diagram Generator</h1>
+                <p class="text-gray-600 dark:text-gray-400 mt-2">Raoult's Law for Ideal Binary Mixtures</p>
+            </div>
+            
+            <!-- Diagram Type Toggle -->
+            <div class="flex justify-center items-center space-x-4 mb-8">
+                <span class="font-medium">P-x-y (Constant T)</span>
+                <div class="relative inline-block w-14 mr-2 align-middle select-none transition duration-200 ease-in">
+                    <input type="checkbox" name="toggle" id="diagram-toggle" class="toggle-checkbox absolute block w-7 h-7 rounded-full bg-white border-4 appearance-none cursor-pointer"/>
+                    <label for="diagram-toggle" class="toggle-label block overflow-hidden h-7 rounded-full bg-gray-300 cursor-pointer"></label>
+                </div>
+                <span class="font-medium">T-x-y (Constant P)</span>
+            </div>
+
+            <!-- Gemini API Feature -->
+            <div class="bg-blue-50 dark:bg-gray-700/50 border border-blue-200 dark:border-gray-600 p-6 rounded-xl mb-8">
+                <h2 class="text-xl font-semibold text-gray-800 dark:text-gray-200 mb-4">✨ Fetch Parameters with AI</h2>
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                        <label for="comp_a" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Component A</label>
+                        <input type="text" id="comp_a" value="Benzene" class="mt-1 block w-full bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div>
+                        <label for="comp_b" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Component B</label>
+                        <input type="text" id="comp_b" value="Toluene" class="mt-1 block w-full bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                    <div>
+                        <label for="condition-value" id="condition-label" class="block text-sm font-medium text-gray-700 dark:text-gray-300">Temperature (°C)</label>
+                        <input type="number" id="condition-value" value="100" class="mt-1 block w-full bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md shadow-sm py-2 px-3 focus:outline-none focus:ring-blue-500 focus:border-blue-500 sm:text-sm">
+                    </div>
+                </div>
+                <div class="flex items-center justify-center mt-4">
+                    <button id="get-params-btn" class="flex items-center justify-center px-6 py-2 bg-green-600 text-white font-semibold rounded-lg shadow-md hover:bg-green-700 focus:outline-none focus:ring-2 focus:ring-green-500 focus:ring-opacity-75 transition-transform transform hover:scale-105">
+                        <span id="btn-text">Get Parameters</span>
+                        <div id="loader" class="loader ml-3 hidden"></div>
+                    </button>
+                </div>
+                <div id="api-message" class="mt-4 text-center text-sm"></div>
+            </div>
+
+            <!-- Manual Input Controls -->
+            <div id="manual-inputs-container" class="mb-8">
+                 <!-- These will be populated by JS -->
+            </div>
+
+            <div class="flex justify-center mb-8">
+                 <button id="update-chart" class="px-6 py-2 bg-blue-600 text-white font-semibold rounded-lg shadow-md hover:bg-blue-700 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:ring-opacity-75 transition-transform transform hover:scale-105">
+                    Generate Diagram
+                </button>
+            </div>
+
+            <!-- Chart Canvas -->
+            <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-xl mb-8">
+                <canvas id="vle-chart"></canvas>
+            </div>
+
+            <!-- Diagram Analysis Feature -->
+            <div class="text-center mb-8">
+                 <button id="analyze-diagram-btn" class="px-6 py-2 bg-purple-600 text-white font-semibold rounded-lg shadow-md hover:bg-purple-700 focus:outline-none focus:ring-2 focus:ring-purple-500 focus:ring-opacity-75 transition-transform transform hover:scale-105">
+                    ✨ Analyze this Diagram
+                </button>
+            </div>
+            <div id="diagram-analysis-output" class="p-4 bg-gray-100 dark:bg-gray-900 rounded-lg hidden"></div>
+
+
+            <!-- Flash Calculation Feature -->
+            <div id="flash-calc-section" class="mt-8 p-6 bg-gray-50 dark:bg-gray-700/50 rounded-xl hidden">
+                <h2 class="text-xl font-semibold text-gray-800 dark:text-gray-200 mb-4 text-center">✨ Interactive Flash Calculation</h2>
+                <p class="text-center text-sm text-gray-600 dark:text-gray-400 mb-4">Click on a point in the two-phase region of the chart to perform a calculation.</p>
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-center">
+                    <div><span class="font-medium block">Overall (z_A)</span><span id="z_A_out">-</span></div>
+                    <div><span class="font-medium block">Liquid % (L)</span><span id="L_out">-</span></div>
+                    <div><span class="font-medium block">Vapor % (V)</span><span id="V_out">-</span></div>
+                    <div><span class="font-medium block">Condition</span><span id="cond_out">-</span></div>
+                </div>
+                 <div class="grid grid-cols-1 md:grid-cols-2 gap-4 text-center mt-4">
+                    <div><span class="font-medium block">Liquid Comp. (x_A)</span><span id="x_A_out">-</span></div>
+                    <div><span class="font-medium block">Vapor Comp. (y_A)</span><span id="y_A_out">-</span></div>
+                </div>
+                <div id="flash-explanation" class="mt-4 p-4 bg-white dark:bg-gray-800 rounded-lg text-sm"></div>
+            </div>
+
+        </div>
+    </div>
+
+    <script>
+        // --- GLOBAL STATE & DOM ELEMENTS ---
+        let chart;
+        let isTxy = false;
+        let lastCalculatedData = { bubble: [], dew: [] };
+        const diagramToggle = document.getElementById('diagram-toggle');
+        const conditionLabel = document.getElementById('condition-label');
+        const conditionValueInput = document.getElementById('condition-value');
+        const manualInputsContainer = document.getElementById('manual-inputs-container');
+        const getParamsBtn = document.getElementById('get-params-btn');
+        const updateBtn = document.getElementById('update-chart');
+        const ctx = document.getElementById('vle-chart').getContext('2d');
+        const compAInput = document.getElementById('comp_a');
+        const compBInput = document.getElementById('comp_b');
+        const apiMessage = document.getElementById('api-message');
+        const loader = document.getElementById('loader');
+        const btnText = document.getElementById('btn-text');
+        
+        // New feature elements
+        const analyzeBtn = document.getElementById('analyze-diagram-btn');
+        const analysisOutput = document.getElementById('diagram-analysis-output');
+        const flashCalcSection = document.getElementById('flash-calc-section');
+        const zA_out = document.getElementById('z_A_out');
+        const L_out = document.getElementById('L_out');
+        const V_out = document.getElementById('V_out');
+        const xA_out = document.getElementById('x_A_out');
+        const yA_out = document.getElementById('y_A_out');
+        const cond_out = document.getElementById('cond_out');
+        const flashExplanation = document.getElementById('flash-explanation');
+
+        // --- UI TEMPLATES ---
+        const pxyManualInputsTemplate = `
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div>
+                    <label for="p_a_sat" class="block text-sm font-medium">Sat. Pressure A ($P_A^{sat}$ in kPa)</label>
+                    <input type="number" id="p_a_sat" value="136.7" class="mt-1 block w-full bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md shadow-sm py-2 px-3">
+                </div>
+                <div>
+                    <label for="p_b_sat" class="block text-sm font-medium">Sat. Pressure B ($P_B^{sat}$ in kPa)</label>
+                    <input type="number" id="p_b_sat" value="54.2" class="mt-1 block w-full bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded-md shadow-sm py-2 px-3">
+                </div>
+            </div>`;
+
+        const txyManualInputsTemplate = `
+            <p class="text-center text-sm mb-2 text-gray-600 dark:text-gray-400">Using Antoine Equation: log10(P) = A - B / (T + C), with P in mmHg, T in °C.</p>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                    <h3 class="font-semibold mb-2">Component A Antoine Constants</h3>
+                    <label for="a_A" class="block text-sm">A:</label> <input type="number" id="a_A" step="any" value="6.90565" class="w-full p-1 rounded-md bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500">
+                    <label for="b_A" class="block text-sm mt-1">B:</label> <input type="number" id="b_A" step="any" value="1211.033" class="w-full p-1 rounded-md bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500">
+                    <label for="c_A" class="block text-sm mt-1">C:</label> <input type="number" id="c_A" step="any" value="220.79" class="w-full p-1 rounded-md bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500">
+                </div>
+                <div class="bg-gray-50 dark:bg-gray-700 p-4 rounded-lg">
+                    <h3 class="font-semibold mb-2">Component B Antoine Constants</h3>
+                    <label for="a_B" class="block text-sm">A:</label> <input type="number" id="a_B" step="any" value="6.95464" class="w-full p-1 rounded-md bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500">
+                    <label for="b_B" class="block text-sm mt-1">B:</label> <input type="number" id="b_B" step="any" value="1344.8" class="w-full p-1 rounded-md bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500">
+                    <label for="c_B" class="block text-sm mt-1">C:</label> <input type="number" id="c_B" step="any" value="219.482" class="w-full p-1 rounded-md bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500">
+                </div>
+            </div>`;
+
+        // --- UI MANAGEMENT ---
+        function setupUI() {
+            isTxy = diagramToggle.checked;
+            if (isTxy) {
+                conditionLabel.textContent = 'Pressure (kPa)';
+                conditionValueInput.value = '101.3';
+                manualInputsContainer.innerHTML = txyManualInputsTemplate;
+            } else {
+                conditionLabel.textContent = 'Temperature (°C)';
+                conditionValueInput.value = '100';
+                manualInputsContainer.innerHTML = pxyManualInputsTemplate;
+            }
+            analysisOutput.classList.add('hidden');
+            flashCalcSection.classList.add('hidden');
+            updateDiagram();
+        }
+
+        // --- GEMINI API LOGIC ---
+        async function callGemini(prompt, schema = null) {
+            loader.classList.remove('hidden');
+            btnText.textContent = 'Fetching...';
+            getParamsBtn.disabled = true;
+            apiMessage.textContent = '';
+            
+            const payload = { contents: [{ role: "user", parts: [{ text: prompt }] }] };
+            if (schema) {
+                payload.generationConfig = { responseMimeType: "application/json", responseSchema: schema };
+            }
+
+            const apiKey = ""; // Provided by Canvas
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-05-20:generateContent?key=${apiKey}`;
+
+            try {
+                const response = await fetch(apiUrl, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(payload)
+                });
+                if (!response.ok) throw new Error(`API request failed: ${response.status}`);
+                const result = await response.json();
+                if (!result.candidates || result.candidates.length === 0) throw new Error("No response from API.");
+                return result.candidates[0].content.parts[0].text;
+            } finally {
+                 loader.classList.add('hidden');
+                 btnText.textContent = 'Get Parameters';
+                 getParamsBtn.disabled = false;
+            }
+        }
+
+        async function fetchAIParameters() {
+            const compA = compAInput.value;
+            const compB = compBInput.value;
+            const condition = conditionValueInput.value;
+            if (!compA || !compB || !condition) {
+                apiMessage.textContent = 'Please fill in all component and condition fields.';
+                return;
+            }
+            
+            let prompt, schema;
+            if (isTxy) {
+                prompt = `Provide the Antoine constants (A, B, C) for ${compA} and ${compB}. The Antoine equation is log10(P) = A - B / (T + C), where P is in mmHg and T is in °C. Provide the answer as a JSON object with keys "compA" and "compB", where each is an object with keys "A", "B", and "C".`;
+                schema = { type: "OBJECT", properties: { compA: { type: "OBJECT", properties: { A: {type: "NUMBER"}, B: {type: "NUMBER"}, C: {type: "NUMBER"} } }, compB: { type: "OBJECT", properties: { A: {type: "NUMBER"}, B: {type: "NUMBER"}, C: {type: "NUMBER"} } } } };
+            } else {
+                prompt = `Provide the saturation vapor pressures in kPa for ${compA} and ${compB} at ${condition}°C. Provide the answer as a JSON object with keys "p_a_sat" and "p_b_sat".`;
+                schema = { type: "OBJECT", properties: { p_a_sat: { type: "NUMBER" }, p_b_sat: { type: "NUMBER" } } };
+            }
+
+            try {
+                const responseText = await callGemini(prompt, schema);
+                const data = JSON.parse(responseText);
+                if (isTxy) {
+                    document.getElementById('a_A').value = data.compA.A;
+                    document.getElementById('b_A').value = data.compA.B;
+                    document.getElementById('c_A').value = data.compA.C;
+                    document.getElementById('a_B').value = data.compB.A;
+                    document.getElementById('b_B').value = data.compB.B;
+                    document.getElementById('c_B').value = data.compB.C;
+                } else {
+                     if (data.p_a_sat > data.p_b_sat) {
+                        document.getElementById('p_a_sat').value = data.p_a_sat.toFixed(2);
+                        document.getElementById('p_b_sat').value = data.p_b_sat.toFixed(2);
+                    } else {
+                        document.getElementById('p_a_sat').value = data.p_b_sat.toFixed(2);
+                        document.getElementById('p_b_sat').value = data.p_a_sat.toFixed(2);
+                        apiMessage.textContent = `Note: Components swapped to ensure A is more volatile.`;
+                        apiMessage.className = 'mt-4 text-center text-sm text-yellow-600 dark:text-yellow-400';
+                    }
+                }
+                updateDiagram();
+            } catch (error) {
+                apiMessage.textContent = `Error: ${error.message}. Please enter parameters manually.`;
+                apiMessage.className = 'mt-4 text-center text-sm text-red-600 dark:text-red-400';
+            }
+        }
+        
+        async function getDiagramAnalysis() {
+            analysisOutput.classList.remove('hidden');
+            analysisOutput.innerHTML = `<div class="loader mx-auto"></div>`;
+            const compA = compAInput.value;
+            const compB = compBInput.value;
+            const condition = conditionValueInput.value;
+            const type = isTxy ? 'T-x-y' : 'P-x-y';
+            const conditionUnit = isTxy ? 'kPa' : '°C';
+
+            const prompt = `Analyze the following Vapor-Liquid Equilibrium (VLE) diagram for an ideal binary mixture of ${compA} (Component A) and ${compB} (Component B).
+            - Diagram Type: ${type}
+            - Constant Condition: ${condition} ${conditionUnit}
+            - Bubble point line represents the boiling point of the liquid mixture.
+            - Dew point line represents the condensation point of the vapor mixture.
+            Explain the key features of this diagram in simple terms for a student. Cover topics like relative volatility (how far apart the curves are), the ease of separation by distillation, and what the regions (liquid, vapor, two-phase) signify. Keep the explanation concise and easy to understand.`;
+            
+            try {
+                const analysisText = await callGemini(prompt);
+                analysisOutput.innerHTML = analysisText.replace(/\n/g, '<br>');
+            } catch (error) {
+                analysisOutput.textContent = `Could not generate analysis: ${error.message}`;
+            }
+        }
+
+        async function getFlashExplanation(results) {
+            flashExplanation.innerHTML = `<div class="loader mx-auto"></div>`;
+            const { zA, V, L, xA, yA, condition, unit } = results;
+            const prompt = `Explain the results of the following flash calculation for a mixture of ${compAInput.value} and ${compBInput.value}.
+            - Condition: ${condition.toFixed(2)} ${unit}
+            - Overall composition of more volatile component (zA): ${zA.toFixed(3)}
+            - Result: The mixture separated into ${ (L * 100).toFixed(1) }% liquid and ${ (V * 100).toFixed(1) }% vapor.
+            - The liquid phase has a composition (xA) of ${xA.toFixed(3)}.
+            - The vapor phase has a composition (yA) of ${yA.toFixed(3)}.
+            Explain what this means in simple, practical terms. For example, mention that the vapor is enriched with the more volatile component.`;
+
+            try {
+                const explanationText = await callGemini(prompt);
+                flashExplanation.innerHTML = explanationText.replace(/\n/g, '<br>');
+            } catch (error) {
+                flashExplanation.textContent = `Could not generate explanation: ${error.message}`;
+            }
+        }
+
+        // --- CALCULATION LOGIC ---
+        const getPsat = (T, A, B, C) => Math.pow(10, A - B / (T + C)) * 0.133322; // mmHg to kPa
+        const getTsat = (P, A, B, C) => B / (A - Math.log10(P / 0.133322)) - C;
+
+        function solveRachfordRice(zA, K_A, K_B) {
+            let V = 0.5; // Initial guess for vapor fraction
+            for (let i = 0; i < 10; i++) { // Newton-Raphson iteration
+                let f = zA * (K_A - 1) / (1 + V * (K_A - 1)) + (1 - zA) * (K_B - 1) / (1 + V * (K_B - 1));
+                let dfd_V = - (zA * Math.pow(K_A - 1, 2) / Math.pow(1 + V * (K_A - 1), 2) + (1 - zA) * Math.pow(K_B - 1, 2) / Math.pow(1 + V * (K_B - 1), 2));
+                let newV = V - f / dfd_V;
+                if (newV < 0) newV = 0;
+                if (newV > 1) newV = 1;
+                V = newV;
+            }
+            return V;
+        }
+        
+        function performFlashCalculation(zA, condition) {
+            let K_A, K_B;
+            if (isTxy) {
+                const T = condition;
+                const [a_A, b_A, c_A] = ['a_A', 'b_A', 'c_A'].map(id => parseFloat(document.getElementById(id).value));
+                const [a_B, b_B, c_B] = ['a_B', 'b_B', 'c_B'].map(id => parseFloat(document.getElementById(id).value));
+                const P_sys = parseFloat(conditionValueInput.value);
+                K_A = getPsat(T, a_A, b_A, c_A) / P_sys;
+                K_B = getPsat(T, a_B, b_B, c_B) / P_sys;
+            } else {
+                const P = condition;
+                const Pa_sat = parseFloat(document.getElementById('p_a_sat').value);
+                const Pb_sat = parseFloat(document.getElementById('p_b_sat').value);
+                K_A = Pa_sat / P;
+                K_B = Pb_sat / P;
+            }
+
+            const V = solveRachfordRice(zA, K_A, K_B);
+            const L = 1 - V;
+            const xA = zA / (1 + V * (K_A - 1));
+            const yA = K_A * xA;
+
+            // Update UI
+            flashCalcSection.classList.remove('hidden');
+            zA_out.textContent = zA.toFixed(3);
+            L_out.textContent = (L * 100).toFixed(1) + '%';
+            V_out.textContent = (V * 100).toFixed(1) + '%';
+            xA_out.textContent = xA.toFixed(3);
+            yA_out.textContent = yA.toFixed(3);
+            cond_out.textContent = `${condition.toFixed(2)} ${isTxy ? '°C' : 'kPa'}`;
+            
+            getFlashExplanation({ zA, V, L, xA, yA, condition, unit: isTxy ? '°C' : 'kPa' });
+        }
+
+
+        function calculateData() {
+            const data = { bubble: [], dew: [] };
+            if (isTxy) {
+                const P = parseFloat(conditionValueInput.value);
+                const [a_A, b_A, c_A] = ['a_A', 'b_A', 'c_A'].map(id => parseFloat(document.getElementById(id).value));
+                const [a_B, b_B, c_B] = ['a_B', 'b_B', 'c_B'].map(id => parseFloat(document.getElementById(id).value));
+                const T_sat_A = getTsat(P, a_A, b_A, c_A);
+                const T_sat_B = getTsat(P, a_B, b_B, c_B);
+
+                for (let i = 0; i <= 100; i++) {
+                    const x_A = i / 100;
+                    const y_A = i / 100;
+                    
+                    let T_bubble = x_A * T_sat_A + (1 - x_A) * T_sat_B;
+                    for(let j=0; j<5; j++) {
+                        const P_calc = x_A * getPsat(T_bubble, a_A, b_A, c_A) + (1 - x_A) * getPsat(T_bubble, a_B, b_B, c_B);
+                        T_bubble += (P - P_calc) * 0.1;
+                    }
+                    data.bubble.push({ x: x_A, y: T_bubble });
+
+                    let T_dew = y_A * T_sat_A + (1 - y_A) * T_sat_B;
+                    for(let j=0; j<5; j++) {
+                        const P_calc = 1 / (y_A / getPsat(T_dew, a_A, b_A, c_A) + (1 - y_A) / getPsat(T_dew, a_B, b_B, c_B));
+                        T_dew += (P - P_calc) * 0.1;
+                    }
+                    data.dew.push({ x: y_A, y: T_dew });
+                }
+            } else {
+                const Pa_sat = parseFloat(document.getElementById('p_a_sat').value);
+                const Pb_sat = parseFloat(document.getElementById('p_b_sat').value);
+                for (let i = 0; i <= 100; i++) {
+                    const x_a = i / 100;
+                    const y_a = i / 100;
+                    data.bubble.push({ x: x_a, y: x_a * (Pa_sat - Pb_sat) + Pb_sat });
+                    data.dew.push({ x: y_a, y: 1 / (y_a / Pa_sat + (1 - y_a) / Pb_sat) });
+                }
+            }
+            lastCalculatedData = data;
+            return data;
+        }
+
+        // --- CHARTING ---
+        function updateDiagram() {
+            const data = calculateData();
+            const yAxisTitle = isTxy ? 'Temperature (°C)' : 'Pressure (kPa)';
+            const xAxisTitle = `Mole Fraction of More Volatile Component (x_A, y_A)`;
+            const title = isTxy ? `T-x-y Diagram @ ${conditionValueInput.value} kPa` : `P-x-y Diagram @ ${conditionValueInput.value} °C`;
+            const yMin = Math.min(...data.dew.map(p => p.y), ...data.bubble.map(p => p.y));
+            const yMax = Math.max(...data.dew.map(p => p.y), ...data.bubble.map(p => p.y));
+
+            if (chart) chart.destroy();
+            chart = new Chart(ctx, {
+                type: 'line',
+                data: {
+                    datasets: [{
+                        label: 'Bubble Point Line',
+                        data: data.bubble,
+                        borderColor: 'rgb(59, 130, 246)',
+                        backgroundColor: 'rgba(59, 130, 246, 0.2)',
+                        tension: 0.1,
+                        fill: isTxy ? false : '+1',
+                    }, {
+                        label: 'Dew Point Line',
+                        data: data.dew,
+                        borderColor: 'rgb(34, 197, 94)',
+                        backgroundColor: 'rgba(34, 197, 94, 0.2)',
+                        tension: 0.1,
+                        fill: isTxy ? '-1' : false,
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    plugins: {
+                        title: { display: true, text: title, font: { size: 18 } },
+                        legend: { position: 'bottom' },
+                        tooltip: {
+                            callbacks: {
+                                title: (c) => `Mole Fraction = ${c[0].parsed.x.toFixed(3)}`,
+                                label: (c) => `${c.dataset.label.split('(')[0]}: ${c.parsed.y.toFixed(2)} ${isTxy ? '°C' : 'kPa'}`
+                            }
+                        },
+                        annotation: {
+                            annotations: {
+                                flashPoint: {
+                                    type: 'point',
+                                    display: false,
+                                    xValue: 0.5,
+                                    yValue: (yMax + yMin) / 2,
+                                    backgroundColor: 'rgba(255, 99, 132, 0.8)',
+                                    radius: 6
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: { type: 'linear', min: 0, max: 1, title: { display: true, text: xAxisTitle, font: { size: 14 } } },
+                        y: { min: yMin * 0.95, max: yMax * 1.05, title: { display: true, text: yAxisTitle, font: { size: 14 } } }
+                    }
+                }
+            });
+        }
+        
+        // --- EVENT LISTENERS & INITIALIZATION ---
+        diagramToggle.addEventListener('change', setupUI);
+        updateBtn.addEventListener('click', updateDiagram);
+        getParamsBtn.addEventListener('click', fetchAIParameters);
+        analyzeBtn.addEventListener('click', getDiagramAnalysis);
+        
+        ctx.canvas.addEventListener('click', (evt) => {
+            if (!chart) return;
+            const points = chart.getElementsAtEventForMode(evt, 'nearest', { intersect: true }, true);
+            const x = chart.scales.x.getValueForPixel(evt.offsetX);
+            const y = chart.scales.y.getValueForPixel(evt.offsetY);
+
+            // Find bubble and dew points at this x
+            const bubbleY = lastCalculatedData.bubble.find(p => Math.abs(p.x - x) < 0.01)?.y;
+            const dewY = lastCalculatedData.dew.find(p => Math.abs(p.x - x) < 0.01)?.y;
+
+            if (bubbleY === undefined || dewY === undefined) return;
+            
+            const isInTwoPhase = isTxy ? (y > dewY && y < bubbleY) : (y > dewY && y < bubbleY);
+
+            if (isInTwoPhase) {
+                chart.options.plugins.annotation.annotations.flashPoint.display = true;
+                chart.options.plugins.annotation.annotations.flashPoint.xValue = x;
+                chart.options.plugins.annotation.annotations.flashPoint.yValue = y;
+                chart.update();
+                performFlashCalculation(x, y);
+            }
+        });
+
+        // Initial setup
+        setupUI();
+    </script>
+</body>
+</html>
